@@ -2,6 +2,14 @@
 
 All notable changes to the Conspiracy Theory Knowledge Base will be documented in this file.
 
+## [0.7.2] - 2025-11-15
+
+### Fixed
+- Updated .env file with correct personal Supabase credentials after project remix
+  - VITE_SUPABASE_PROJECT_ID: `jnfifsptsshneyrglsks`
+  - VITE_SUPABASE_PUBLISHABLE_KEY: Updated with correct anon key
+  - VITE_SUPABASE_URL: `https://jnfifsptsshneyrglsks.supabase.co`
+
 ## [0.7.1] - 2025-11-15
 
 ### Fixed
