@@ -30,31 +30,45 @@ serve(async (req) => {
     const { data: categories } = await supabase.from("categories").select("id, name, description, category_type");
     const { data: theories } = await supabase.from("theories").select("id, title, summary");
 
-    const systemPrompt = `You are an expert conspiracy theory analyst. Your PRIMARY job is to extract EVERY single claim, fact, and assertion from the content.
+    const systemPrompt = `You are an expert at extracting EVERY SINGLE FACT as separate claims. DO NOT COMBINE FACTS.
 
 Available categories:
 ${categories?.map(c => `- ${c.category_type}: ${c.name}`).join('\n')}
 
 ${theories && theories.length > 0 ? `Existing theories:\n${theories.slice(0, 10).map(t => `- ${t.id}: ${t.title}`).join('\n')}` : ''}
 
-CRITICAL CLAIM EXTRACTION RULES:
-1. Extract 8-15 claims minimum - MORE is better than less
-2. Break down complex statements into multiple separate claims
-3. Each claim should be ONE specific assertion with concrete details
-4. Include WHO did WHAT, WHEN it happened, and WHY it matters
-5. Extract claims about: companies/organizations, key people, dates/timeline, actions taken, consequences, connections between entities
-6. Don't summarize - extract the actual specific details mentioned
-7. If a sentence contains multiple facts, split them into separate claims
+MANDATORY EXTRACTION RULES - YOU MUST FOLLOW THESE:
 
-EXAMPLE - Input: "In 2008, Bear Stearns collapsed, triggering the financial crisis, and its chairman Jeffrey Epstein was involved in creating toxic mortgages."
-BAD (combined): "Bear Stearns collapsed in 2008 causing the financial crisis with Jeffrey Epstein involved in toxic mortgages"
-GOOD (separated):
-- "Bear Stearns collapsed in March 2008"
-- "Bear Stearns was the first major institution to fall in the financial crisis"
-- "Jeffrey Epstein was the chairman of Bear Stearns"
-- "Epstein was in charge of creating collateralized mortgage obligations (CMOs)"
-- "The CMOs created by Epstein were toxic/subprime mortgages"
-- "These toxic mortgages triggered the 2008 financial crisis"`;
+1. MINIMUM 12-20 CLAIMS - Extract MORE rather than fewer
+2. ONE FACT PER CLAIM - If you find yourself using "and", "which", "that", split it into multiple claims
+3. Extract these as SEPARATE claims:
+   - Company names and what they are
+   - Founding dates and locations  
+   - What the company did/does
+   - People and their roles
+   - Specific dates of events
+   - Actions taken
+   - Consequences of actions
+   - Relationships between entities
+
+REAL EXAMPLE OF CORRECT EXTRACTION:
+
+Input text: "In 2000, Liquid Funding LTE was founded in Bermuda as a shell company. Bear Stearns used it to hide toxic mortgages."
+
+WRONG (only 2 claims):
+❌ "Liquid Funding LTE was founded in 2000 in Bermuda as a shell company by Bear Stearns to hide toxic mortgages"
+❌ "Bear Stearns used Liquid Funding to hide toxic assets"
+
+CORRECT (7 separate claims):
+✅ "Liquid Funding LTE was founded in 2000"
+✅ "Liquid Funding LTE was founded in Bermuda"  
+✅ "Liquid Funding LTE operated as a shell company"
+✅ "A shell company is used to hide assets from public shareholders"
+✅ "Bear Stearns created/used Liquid Funding LTE"
+✅ "Bear Stearns used Liquid Funding to hide toxic mortgages"
+✅ "The mortgages hidden were toxic/subprime mortgages"
+
+YOU MUST EXTRACT AT LEAST 12 CLAIMS. More is always better than fewer.`;
 
     // Validate we have some content to analyze
     if (!transcript && !ocrText) {
@@ -66,25 +80,27 @@ GOOD (separated):
       );
     }
 
-    const userPrompt = `Analyze this conspiracy theory content and extract EVERY SINGLE claim with maximum detail:
+    const userPrompt = `Extract EVERY fact from this content as SEPARATE claims. DO NOT summarize or combine.
 
 Instagram URL: ${instagramUrl}
 ${transcript ? `Transcript: ${transcript}` : 'No speech detected'}
 ${ocrText ? `OCR Text: ${ocrText}` : 'No text detected'}
 
-EXTRACT WITH EXTREME DETAIL:
-1. Title: A compelling title (max 100 chars)
-2. Summary: 2-3 sentences covering the entire theory
-3. Claims: MINIMUM 8-15 SEPARATE, DETAILED CLAIMS
-   - Break down every fact, date, person, organization, action, and consequence into separate claims
-   - Extract specific details like company names, dates, who did what, financial details, consequences
-   - DO NOT combine multiple facts into one claim
-   - Each claim should be one complete sentence with specific details
-4. Entities: All people, organizations, events, places, dates mentioned
-5. Category: Best matching category
-6. Notes: Additional context and details
+YOUR TASK:
+1. Read the content above carefully
+2. Extract 12-20+ claims following the rules in your system prompt
+3. Each company, person, date, action, consequence = SEPARATE claim
+4. DO NOT write combined sentences with "and", "which", "that"
 
-REMEMBER: Extract MORE claims rather than fewer. Break things down into atomic, detailed facts.`;
+REQUIRED OUTPUT:
+- Title: Compelling title (max 100 chars)
+- Summary: 2-3 sentences overview
+- Claims: 12-20+ SEPARATE, ATOMIC CLAIMS (one fact each, no combining)
+- Entities: All people, organizations, events, places, dates
+- Category: Best matching category
+- Notes: Additional context
+
+CRITICAL: You MUST extract at least 12 claims. If you extract fewer than 12, you failed the task.`;
 
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -98,7 +114,7 @@ REMEMBER: Extract MORE claims rather than fewer. Break things down into atomic, 
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
         ],
-        temperature: 0.3,
+        temperature: 0.5,
         max_tokens: 3000,
         tools: [
           {
@@ -114,7 +130,8 @@ REMEMBER: Extract MORE claims rather than fewer. Break things down into atomic, 
                   claims: {
                     type: "array",
                     items: { type: "string" },
-                    description: "Array of 8-15+ detailed, specific claims. Each claim should be ONE specific fact or assertion. Break down complex statements into multiple separate claims. Include specific details like names, dates, companies, actions, and consequences."
+                    description: "MINIMUM 12-20 separate claims. Each claim is ONE atomic fact. Do not combine facts. Extract: company names separately, founding dates separately, locations separately, what they do separately, people separately, their roles separately, dates separately, actions separately, consequences separately.",
+                    minItems: 12
                   },
                   entities: {
                     type: "array",
