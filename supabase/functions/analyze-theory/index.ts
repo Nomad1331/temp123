@@ -114,8 +114,7 @@ REMEMBER: Extract MORE claims rather than fewer. Break things down into atomic, 
                   claims: {
                     type: "array",
                     items: { type: "string" },
-                    description: "Array of 8-15+ detailed, specific claims. Each claim should be ONE specific fact or assertion. Break down complex statements into multiple separate claims. Include specific details like names, dates, companies, actions, and consequences.",
-                    minItems: 8
+                    description: "Array of 8-15+ detailed, specific claims. Each claim should be ONE specific fact or assertion. Break down complex statements into multiple separate claims. Include specific details like names, dates, companies, actions, and consequences."
                   },
                   entities: {
                     type: "array",
@@ -164,11 +163,16 @@ REMEMBER: Extract MORE claims rather than fewer. Break things down into atomic, 
       }
       
       if (response.status === 400) {
-        console.error("Bad Request - possibly malformed request");
+        console.error("Bad Request - GROQ error details:", errorText);
         return new Response(
           JSON.stringify({ 
-            error: "Unable to analyze content. Please check the content quality.",
-            details: errorText 
+            error: "GROQ API validation error",
+            details: errorText,
+            debug: {
+              transcriptLength: transcript?.length || 0,
+              systemPromptLength: systemPrompt.length,
+              userPromptLength: userPrompt.length
+            }
           }), 
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
