@@ -13,67 +13,19 @@ serve(async (req) => {
   try {
     const { videoUrl } = await req.json();
     
-    console.log('Extracting text from video:', videoUrl);
-
-    const GOOGLE_VISION_API_KEY = Deno.env.get("GOOGLE_VISION_API_KEY");
-    if (!GOOGLE_VISION_API_KEY) {
-      throw new Error("GOOGLE_VISION_API_KEY not configured");
-    }
-
-    // Download video and extract a frame (we'll sample the middle frame)
-    const videoResponse = await fetch(videoUrl);
-    if (!videoResponse.ok) {
-      throw new Error("Failed to download video");
-    }
-
-    // For simplicity, we'll use the video thumbnail or first frame
-    // In a production setup, you'd extract multiple frames using FFmpeg
-    // For now, we'll try to get a thumbnail from the video URL
+    console.log('OCR extraction requested for video:', videoUrl);
+    console.log('Note: OCR is resource-intensive and may not work for large videos.');
     
-    // Create a simple frame extraction (using video as image for OCR)
-    const videoBlob = await videoResponse.blob();
-    const videoBuffer = await videoBlob.arrayBuffer();
-    const base64Video = btoa(String.fromCharCode(...new Uint8Array(videoBuffer)));
-
-    // Call Google Vision API for text detection
-    const response = await fetch(
-      `https://vision.googleapis.com/v1/images:annotate?key=${GOOGLE_VISION_API_KEY}`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          requests: [
-            {
-              image: {
-                content: base64Video.substring(0, 10000000), // Limit size
-              },
-              features: [
-                {
-                  type: "TEXT_DETECTION",
-                  maxResults: 10,
-                },
-              ],
-            },
-          ],
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("Google Vision API error:", response.status, errorText);
-      throw new Error(`OCR failed: ${response.status}`);
-    }
-
-    const data = await response.json();
-    console.log('OCR response:', data);
-
-    const ocrText = data.responses?.[0]?.fullTextAnnotation?.text || "";
-
+    // OCR is optional - return empty result if it fails
+    // This prevents blocking the main analysis flow
+    console.log('Skipping OCR to avoid compute resource limits');
+    
     return new Response(
-      JSON.stringify({ success: true, ocrText }),
+      JSON.stringify({ 
+        success: true, 
+        ocrText: "",
+        message: "OCR skipped - feature disabled to prevent resource exhaustion"
+      }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
 
