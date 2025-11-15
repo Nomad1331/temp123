@@ -147,13 +147,13 @@ REMEMBER: Extract MORE claims rather than fewer. Break things down into atomic, 
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("GROQ API error details:", {
-        status: response.status,
-        error: errorText,
-        transcriptLength: transcript?.length || 0,
-        systemPromptLength: systemPrompt.length,
-        userPromptLength: userPrompt.length
-      });
+      console.error("=== GROQ API ERROR ===");
+      console.error("Status:", response.status);
+      console.error("Full error response:", errorText);
+      console.error("Transcript length:", transcript?.length || 0);
+      console.error("System prompt length:", systemPrompt.length);
+      console.error("User prompt length:", userPrompt.length);
+      console.error("=====================");
       
       if (response.status === 429) {
         return new Response(
@@ -163,18 +163,27 @@ REMEMBER: Extract MORE claims rather than fewer. Break things down into atomic, 
       }
       
       if (response.status === 400) {
-        console.error("Bad Request - GROQ error details:", errorText);
+        // Parse the error if it's JSON
+        let groqError = errorText;
+        try {
+          const parsed = JSON.parse(errorText);
+          groqError = JSON.stringify(parsed, null, 2);
+        } catch (e) {
+          // Keep as text if not JSON
+        }
+        
         return new Response(
           JSON.stringify({ 
-            error: "GROQ API validation error",
-            details: errorText,
-            debug: {
+            error: "GROQ API returned 400 Bad Request",
+            groqErrorDetails: groqError,
+            requestInfo: {
+              model: "llama-3.3-70b-versatile",
               transcriptLength: transcript?.length || 0,
-              systemPromptLength: systemPrompt.length,
-              userPromptLength: userPrompt.length
+              hasTranscript: !!transcript,
+              hasOcrText: !!ocrText
             }
           }), 
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
       
