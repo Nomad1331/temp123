@@ -16,9 +16,9 @@ serve(async (req) => {
     
     console.log('Analyzing theory from Instagram:', instagramUrl);
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY not configured");
+    const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
+    if (!GROQ_API_KEY) {
+      throw new Error("GROQ_API_KEY not configured");
     }
 
     // Get all existing theories and categories for context
@@ -69,18 +69,20 @@ Extract:
 6. Connections to existing theories if any match
 7. Detailed notes about the theory`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${LOVABLE_API_KEY}`,
+        "Authorization": `Bearer ${GROQ_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-2.5-pro",
+        model: "llama-3.3-70b-versatile",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
         ],
+        temperature: 0.2,
+        max_tokens: 3000,
         tools: [
           {
             type: "function",
@@ -141,7 +143,7 @@ Extract:
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("Lovable AI error details:", {
+      console.error("GROQ API error details:", {
         status: response.status,
         error: errorText,
         transcriptLength: transcript?.length || 0,
@@ -153,13 +155,6 @@ Extract:
         return new Response(
           JSON.stringify({ error: "Rate limit exceeded. Please try again later." }), 
           { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "Payment required. Please add credits to your Lovable workspace." }), 
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
       
@@ -176,7 +171,7 @@ Extract:
       
       return new Response(
         JSON.stringify({ 
-          error: `AI Gateway error: ${response.status}`,
+          error: `GROQ API error: ${response.status}`,
           details: errorText 
         }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

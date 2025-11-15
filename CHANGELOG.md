@@ -5,22 +5,17 @@ All notable changes to the Conspiracy Theory Knowledge Base will be documented i
 ## [0.7.4] - 2025-11-15
 
 ### Changed
-- **Switched to Lovable AI**: Migrated from GROQ API to Lovable AI (google/gemini-2.5-pro)
-  - Better analysis quality and more comprehensive claim extraction
-  - No transcript truncation - analyzes full content
-  - LOVABLE_API_KEY used instead of GROQ_API_KEY (automatically configured)
-- **Enhanced Claim Extraction**: Updated to capture 5-10 comprehensive claims
-  - Prompt explicitly requests ALL key assertions from content
-  - More detailed and specific claims extracted
-  - Better coverage of theory details
+- **Enhanced Claim Extraction**: Improved GROQ analysis to capture more comprehensive claims
+  - Updated to extract 5-10 detailed claims instead of 3-5
+  - Removed transcript truncation to analyze full content
+  - Enhanced prompt to explicitly request ALL key assertions
+  - Increased max_tokens to 3000 for more detailed responses
+  - More specific claims that capture entire theory details
 
 ### Fixed
 - Fixed edge function WORKER_LIMIT (546) error in extract-ocr
   - Disabled resource-intensive OCR video processing to prevent memory exhaustion
   - OCR now returns empty result gracefully without blocking analysis flow
-- Fixed GROQ API 400 errors in analyze-theory
-  - Switched to Lovable AI with better token handling
-  - Removed content truncation that was causing incomplete analysis
 
 ## [0.7.3] - 2025-11-15
 
