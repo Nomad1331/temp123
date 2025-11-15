@@ -30,13 +30,16 @@ serve(async (req) => {
     const { data: categories } = await supabase.from("categories").select("id, name, description, category_type");
     const { data: theories } = await supabase.from("theories").select("id, title, summary");
 
+    // Truncate transcript if too long (keep first 3000 chars to avoid token limits)
+    const truncatedTranscript = transcript ? transcript.substring(0, 3000) : '';
+    const truncatedOcrText = ocrText ? ocrText.substring(0, 1000) : '';
+    
     const systemPrompt = `You are an expert conspiracy theory analyst. Analyze the provided content and extract structured information.
 
 Available categories (use the category_type value for category_id):
-${categories?.map(c => `- ${c.category_type}: ${c.name} - ${c.description}`).join('\n')}
+${categories?.map(c => `- ${c.category_type}: ${c.name}`).join('\n')}
 
-Existing theories in database (for finding connections):
-${theories?.slice(0, 20).map(t => `- ${t.title}: ${t.summary}`).join('\n')}
+${theories && theories.length > 0 ? `Existing theories (sample for connections):\n${theories.slice(0, 10).map(t => `- ${t.id}: ${t.title}`).join('\n')}` : ''}
 
 IMPORTANT: 
 - Ensure ALL text fields are COMPLETE sentences, not truncated
@@ -46,7 +49,7 @@ IMPORTANT:
 Extract and return ONLY the structured data in the exact format specified by the tool.`;
 
     // Validate we have some content to analyze
-    if (!transcript && !ocrText) {
+    if (!truncatedTranscript && !truncatedOcrText) {
       return new Response(
         JSON.stringify({ 
           error: "No content found. The video has no detectable speech or text." 
@@ -58,8 +61,8 @@ Extract and return ONLY the structured data in the exact format specified by the
     const userPrompt = `Analyze this conspiracy theory content:
 
 Instagram URL: ${instagramUrl}
-${transcript ? `Transcript: ${transcript}` : 'No speech detected'}
-${ocrText ? `OCR Text: ${ocrText}` : 'No text detected'}
+${truncatedTranscript ? `Transcript: ${truncatedTranscript}` : 'No speech detected'}
+${truncatedOcrText ? `OCR Text: ${truncatedOcrText}` : 'No text detected'}
 
 Extract:
 1. A compelling title (max 100 chars)
@@ -67,7 +70,7 @@ Extract:
 3. Main claims (3-5 key claims)
 4. Entities involved (people, organizations, events, places, dates)
 5. Best matching category
-6. Connections to existing theories in the database
+6. Connections to existing theories if any match
 7. User-friendly notes about the theory`;
 
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -82,6 +85,8 @@ Extract:
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
         ],
+        temperature: 0.3,
+        max_tokens: 2000,
         tools: [
           {
             type: "function",
@@ -91,13 +96,11 @@ Extract:
               parameters: {
                 type: "object",
                 properties: {
-                  title: { type: "string", maxLength: 100, description: "Complete title, not truncated" },
-                  summary: { type: "string", maxLength: 500, description: "2-3 complete sentences" },
+                  title: { type: "string", description: "Complete title" },
+                  summary: { type: "string", description: "2-3 complete sentences" },
                   claims: {
                     type: "array",
-                    items: { type: "string", description: "Complete claim as a full sentence" },
-                    minItems: 3,
-                    maxItems: 5,
+                    items: { type: "string" },
                     description: "Array of 3-5 complete claim sentences"
                   },
                   entities: {
@@ -117,7 +120,6 @@ Extract:
                   },
                   category_id: { 
                     type: "string", 
-                    description: "Use the category_type value (e.g., 'government_coverup', 'corporate_conspiracy', 'historical_events', etc.) from the available categories list",
                     enum: ["government_coverup", "aliens_ufos", "ancient_civilizations", "corporate_conspiracy", "health_medical", "historical_events", "secret_societies", "technology", "environmental", "financial", "other"]
                   },
                   suggested_connections: {
@@ -134,8 +136,7 @@ Extract:
                   },
                   user_notes: { type: "string" }
                 },
-                required: ["title", "summary", "claims", "category_id"],
-                additionalProperties: false
+                required: ["title", "summary", "claims", "category_id"]
               }
             }
           }
@@ -146,7 +147,13 @@ Extract:
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("GROQ API error details:", response.status, errorText);
+      console.error("GROQ API error details:", {
+        status: response.status,
+        error: errorText,
+        transcriptLength: truncatedTranscript.length,
+        systemPromptLength: systemPrompt.length,
+        userPromptLength: userPrompt.length
+      });
       
       if (response.status === 429) {
         return new Response(
@@ -156,17 +163,23 @@ Extract:
       }
       
       if (response.status === 400) {
-        console.error("Bad Request - Content may be insufficient or malformed");
+        console.error("Bad Request - possibly token limit or malformed request");
         return new Response(
           JSON.stringify({ 
-            error: "Unable to analyze content. The video may lack sufficient text or speech content.",
+            error: "Unable to analyze content. Please try a shorter video or check the content quality.",
             details: errorText 
           }), 
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
       
-      throw new Error(`GROQ API error: ${response.status} - ${errorText}`);
+      return new Response(
+        JSON.stringify({ 
+          error: `GROQ API error: ${response.status}`,
+          details: errorText 
+        }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     const data = await response.json();
