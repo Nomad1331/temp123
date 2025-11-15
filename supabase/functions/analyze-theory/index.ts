@@ -82,7 +82,7 @@ Extract:
           { role: "user", content: userPrompt }
         ],
         temperature: 0.2,
-        max_tokens: 3000,
+        max_completion_tokens: 3000,
         tools: [
           {
             type: "function",
