@@ -104,28 +104,7 @@ const AddTheory = () => {
       const transcript = transcriptData?.transcript || "";
       console.log("Transcription:", transcript);
 
-      // Step 3: Extract OCR text
-      toast({
-        title: "Extracting text...",
-        description: "Reading text from video frames",
-      });
-      const { data: ocrData, error: ocrError } = await supabase.functions.invoke("extract-ocr", {
-        body: { videoUrl: downloadData.videoUrl },
-      });
-
-      if (ocrError) {
-        console.warn("OCR failed:", ocrError);
-        toast({
-          title: "OCR Warning",
-          description: "Could not extract text from video, continuing without it",
-          variant: "default",
-        });
-      }
-
-      const ocrText = ocrData?.ocrText || "";
-      console.log("OCR text:", ocrText);
-
-      // Step 4: Analyze theory with all extracted data
+      // Step 3: Analyze theory with transcript
       toast({
         title: "Analyzing theory...",
         description: "AI is processing the content",
@@ -134,7 +113,7 @@ const AddTheory = () => {
         body: {
           instagramUrl,
           transcript,
-          ocrText,
+          ocrText: "",
         },
       });
 
@@ -169,7 +148,7 @@ const AddTheory = () => {
         ...data.data,
         category_id: categoryId,
         transcript,
-        ocrText,
+        ocrText: "",
       };
 
       setExtractedData(extractedDataWithMeta);
