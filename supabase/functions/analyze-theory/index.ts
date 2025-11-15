@@ -16,9 +16,9 @@ serve(async (req) => {
     
     console.log('Analyzing theory from Instagram:', instagramUrl);
 
-    const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
-    if (!GROQ_API_KEY) {
-      throw new Error("GROQ_API_KEY not configured");
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+    if (!LOVABLE_API_KEY) {
+      throw new Error("LOVABLE_API_KEY not configured");
     }
 
     // Get all existing theories and categories for context
@@ -30,26 +30,22 @@ serve(async (req) => {
     const { data: categories } = await supabase.from("categories").select("id, name, description, category_type");
     const { data: theories } = await supabase.from("theories").select("id, title, summary");
 
-    // Truncate transcript if too long (keep first 3000 chars to avoid token limits)
-    const truncatedTranscript = transcript ? transcript.substring(0, 3000) : '';
-    const truncatedOcrText = ocrText ? ocrText.substring(0, 1000) : '';
-    
-    const systemPrompt = `You are an expert conspiracy theory analyst. Analyze the provided content and extract structured information.
+    const systemPrompt = `You are an expert conspiracy theory analyst. Analyze the provided content and extract ALL key claims and structured information.
 
-Available categories (use the category_type value for category_id):
+Available categories:
 ${categories?.map(c => `- ${c.category_type}: ${c.name}`).join('\n')}
 
-${theories && theories.length > 0 ? `Existing theories (sample for connections):\n${theories.slice(0, 10).map(t => `- ${t.id}: ${t.title}`).join('\n')}` : ''}
+${theories && theories.length > 0 ? `Existing theories:\n${theories.slice(0, 10).map(t => `- ${t.id}: ${t.title}`).join('\n')}` : ''}
 
-IMPORTANT: 
-- Ensure ALL text fields are COMPLETE sentences, not truncated
-- Use a valid category_type from the list above for category_id
-- All claims must be complete, coherent sentences
-- Summary must be 2-3 complete sentences
-Extract and return ONLY the structured data in the exact format specified by the tool.`;
+CRITICAL INSTRUCTIONS:
+- Extract EVERY distinct claim mentioned in the content - don't skip any important details
+- Each claim should be a complete, specific sentence capturing one key assertion
+- Include claims about what happened, who was involved, when it happened, and the consequences
+- Don't combine multiple claims into one - separate them out
+- Aim for 5-10 comprehensive claims that capture the entire theory`;
 
     // Validate we have some content to analyze
-    if (!truncatedTranscript && !truncatedOcrText) {
+    if (!transcript && !ocrText) {
       return new Response(
         JSON.stringify({ 
           error: "No content found. The video has no detectable speech or text." 
@@ -58,35 +54,33 @@ Extract and return ONLY the structured data in the exact format specified by the
       );
     }
 
-    const userPrompt = `Analyze this conspiracy theory content:
+    const userPrompt = `Analyze this conspiracy theory content and extract ALL key claims:
 
 Instagram URL: ${instagramUrl}
-${truncatedTranscript ? `Transcript: ${truncatedTranscript}` : 'No speech detected'}
-${truncatedOcrText ? `OCR Text: ${truncatedOcrText}` : 'No text detected'}
+${transcript ? `Transcript: ${transcript}` : 'No speech detected'}
+${ocrText ? `OCR Text: ${ocrText}` : 'No text detected'}
 
 Extract:
 1. A compelling title (max 100 chars)
-2. A concise summary (2-3 sentences)
-3. Main claims (3-5 key claims)
-4. Entities involved (people, organizations, events, places, dates)
+2. A concise summary (2-3 sentences covering the entire theory)
+3. ALL main claims (5-10 detailed claims - extract EVERY key assertion, don't skip important details)
+4. All entities involved (people, organizations, events, places, dates)
 5. Best matching category
 6. Connections to existing theories if any match
-7. User-friendly notes about the theory`;
+7. Detailed notes about the theory`;
 
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${GROQ_API_KEY}`,
+        "Authorization": `Bearer ${LOVABLE_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: "google/gemini-2.5-pro",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
         ],
-        temperature: 0.3,
-        max_tokens: 2000,
         tools: [
           {
             type: "function",
@@ -96,12 +90,12 @@ Extract:
               parameters: {
                 type: "object",
                 properties: {
-                  title: { type: "string", description: "Complete title" },
-                  summary: { type: "string", description: "2-3 complete sentences" },
+                  title: { type: "string", description: "Complete, compelling title" },
+                  summary: { type: "string", description: "2-3 complete sentences summarizing the entire theory" },
                   claims: {
                     type: "array",
                     items: { type: "string" },
-                    description: "Array of 3-5 complete claim sentences"
+                    description: "Array of 5-10 detailed, specific claims - extract EVERY key assertion from the content"
                   },
                   entities: {
                     type: "array",
@@ -147,10 +141,10 @@ Extract:
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("GROQ API error details:", {
+      console.error("Lovable AI error details:", {
         status: response.status,
         error: errorText,
-        transcriptLength: truncatedTranscript.length,
+        transcriptLength: transcript?.length || 0,
         systemPromptLength: systemPrompt.length,
         userPromptLength: userPrompt.length
       });
@@ -162,11 +156,18 @@ Extract:
         );
       }
       
+      if (response.status === 402) {
+        return new Response(
+          JSON.stringify({ error: "Payment required. Please add credits to your Lovable workspace." }), 
+          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      
       if (response.status === 400) {
-        console.error("Bad Request - possibly token limit or malformed request");
+        console.error("Bad Request - possibly malformed request");
         return new Response(
           JSON.stringify({ 
-            error: "Unable to analyze content. Please try a shorter video or check the content quality.",
+            error: "Unable to analyze content. Please check the content quality.",
             details: errorText 
           }), 
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -175,7 +176,7 @@ Extract:
       
       return new Response(
         JSON.stringify({ 
-          error: `GROQ API error: ${response.status}`,
+          error: `AI Gateway error: ${response.status}`,
           details: errorText 
         }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
