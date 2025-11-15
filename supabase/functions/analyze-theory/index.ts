@@ -137,7 +137,7 @@ Extract:
             }
           }
         ],
-        tool_choice: { type: "function", function: { name: "extract_theory_data" } }
+        tool_choice: "auto"
       }),
     });
 
