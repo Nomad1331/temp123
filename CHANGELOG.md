@@ -2,6 +2,15 @@
 
 All notable changes to the Conspiracy Theory Knowledge Base will be documented in this file.
 
+## [0.7.3] - 2025-11-15
+
+### Fixed
+- Clarified required API keys after project remix
+  - GROQ_API_KEY: Used for both transcription (Whisper) and AI analysis
+  - GOOGLE_VISION_API_KEY: For OCR text extraction
+  - SCRAPECREATORS_API_KEY: For Instagram video downloads
+  - Note: VOICEGAIN_API_KEY is not needed as transcription uses Groq Whisper
+
 ## [0.7.2] - 2025-11-15
 
 ### Fixed
