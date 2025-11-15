@@ -130,8 +130,7 @@ CRITICAL: You MUST extract at least 12 claims. If you extract fewer than 12, you
                   claims: {
                     type: "array",
                     items: { type: "string" },
-                    description: "MINIMUM 12-20 separate claims. Each claim is ONE atomic fact. Do not combine facts. Extract: company names separately, founding dates separately, locations separately, what they do separately, people separately, their roles separately, dates separately, actions separately, consequences separately.",
-                    minItems: 12
+                    description: "Array of 12-20 separate atomic claims. Each claim should be ONE single fact. Extract company names, dates, people, roles, actions, and consequences as separate individual claims."
                   },
                   entities: {
                     type: "array",
