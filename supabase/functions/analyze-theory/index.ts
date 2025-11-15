@@ -108,27 +108,15 @@ Extract:
                         type: { 
                           type: "string", 
                           enum: ["person", "organization", "event", "place", "date"] 
-                        },
-                        description: { type: "string" }
+                        }
                       },
-                      required: ["name", "type"]
+                      required: ["name", "type"],
+                      additionalProperties: false
                     }
                   },
                   category_id: { 
                     type: "string", 
                     enum: ["government_coverup", "aliens_ufos", "ancient_civilizations", "corporate_conspiracy", "health_medical", "historical_events", "secret_societies", "technology", "environmental", "financial", "other"]
-                  },
-                  suggested_connections: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        theory_id: { type: "string" },
-                        reason: { type: "string" },
-                        strength: { type: "number", minimum: 1, maximum: 5 }
-                      },
-                      required: ["theory_id", "reason", "strength"]
-                    }
                   },
                   user_notes: { type: "string" }
                 },
