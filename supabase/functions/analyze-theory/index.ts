@@ -136,8 +136,7 @@ Extract:
               }
             }
           }
-        ],
-        tool_choice: "auto"
+        ]
       }),
     });
 
