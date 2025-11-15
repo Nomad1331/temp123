@@ -30,19 +30,31 @@ serve(async (req) => {
     const { data: categories } = await supabase.from("categories").select("id, name, description, category_type");
     const { data: theories } = await supabase.from("theories").select("id, title, summary");
 
-    const systemPrompt = `You are an expert conspiracy theory analyst. Analyze the provided content and extract ALL key claims and structured information.
+    const systemPrompt = `You are an expert conspiracy theory analyst. Your PRIMARY job is to extract EVERY single claim, fact, and assertion from the content.
 
 Available categories:
 ${categories?.map(c => `- ${c.category_type}: ${c.name}`).join('\n')}
 
 ${theories && theories.length > 0 ? `Existing theories:\n${theories.slice(0, 10).map(t => `- ${t.id}: ${t.title}`).join('\n')}` : ''}
 
-CRITICAL INSTRUCTIONS:
-- Extract EVERY distinct claim mentioned in the content - don't skip any important details
-- Each claim should be a complete, specific sentence capturing one key assertion
-- Include claims about what happened, who was involved, when it happened, and the consequences
-- Don't combine multiple claims into one - separate them out
-- Aim for 5-10 comprehensive claims that capture the entire theory`;
+CRITICAL CLAIM EXTRACTION RULES:
+1. Extract 8-15 claims minimum - MORE is better than less
+2. Break down complex statements into multiple separate claims
+3. Each claim should be ONE specific assertion with concrete details
+4. Include WHO did WHAT, WHEN it happened, and WHY it matters
+5. Extract claims about: companies/organizations, key people, dates/timeline, actions taken, consequences, connections between entities
+6. Don't summarize - extract the actual specific details mentioned
+7. If a sentence contains multiple facts, split them into separate claims
+
+EXAMPLE - Input: "In 2008, Bear Stearns collapsed, triggering the financial crisis, and its chairman Jeffrey Epstein was involved in creating toxic mortgages."
+BAD (combined): "Bear Stearns collapsed in 2008 causing the financial crisis with Jeffrey Epstein involved in toxic mortgages"
+GOOD (separated):
+- "Bear Stearns collapsed in March 2008"
+- "Bear Stearns was the first major institution to fall in the financial crisis"
+- "Jeffrey Epstein was the chairman of Bear Stearns"
+- "Epstein was in charge of creating collateralized mortgage obligations (CMOs)"
+- "The CMOs created by Epstein were toxic/subprime mortgages"
+- "These toxic mortgages triggered the 2008 financial crisis"`;
 
     // Validate we have some content to analyze
     if (!transcript && !ocrText) {
@@ -54,20 +66,25 @@ CRITICAL INSTRUCTIONS:
       );
     }
 
-    const userPrompt = `Analyze this conspiracy theory content and extract ALL key claims:
+    const userPrompt = `Analyze this conspiracy theory content and extract EVERY SINGLE claim with maximum detail:
 
 Instagram URL: ${instagramUrl}
 ${transcript ? `Transcript: ${transcript}` : 'No speech detected'}
 ${ocrText ? `OCR Text: ${ocrText}` : 'No text detected'}
 
-Extract:
-1. A compelling title (max 100 chars)
-2. A concise summary (2-3 sentences covering the entire theory)
-3. ALL main claims (5-10 detailed claims - extract EVERY key assertion, don't skip important details)
-4. All entities involved (people, organizations, events, places, dates)
-5. Best matching category
-6. Connections to existing theories if any match
-7. Detailed notes about the theory`;
+EXTRACT WITH EXTREME DETAIL:
+1. Title: A compelling title (max 100 chars)
+2. Summary: 2-3 sentences covering the entire theory
+3. Claims: MINIMUM 8-15 SEPARATE, DETAILED CLAIMS
+   - Break down every fact, date, person, organization, action, and consequence into separate claims
+   - Extract specific details like company names, dates, who did what, financial details, consequences
+   - DO NOT combine multiple facts into one claim
+   - Each claim should be one complete sentence with specific details
+4. Entities: All people, organizations, events, places, dates mentioned
+5. Category: Best matching category
+6. Notes: Additional context and details
+
+REMEMBER: Extract MORE claims rather than fewer. Break things down into atomic, detailed facts.`;
 
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -81,7 +98,7 @@ Extract:
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
         ],
-        temperature: 0.2,
+        temperature: 0.3,
         max_tokens: 3000,
         tools: [
           {
@@ -97,7 +114,8 @@ Extract:
                   claims: {
                     type: "array",
                     items: { type: "string" },
-                    description: "Array of 5-10 detailed, specific claims - extract EVERY key assertion from the content"
+                    description: "Array of 8-15+ detailed, specific claims. Each claim should be ONE specific fact or assertion. Break down complex statements into multiple separate claims. Include specific details like names, dates, companies, actions, and consequences.",
+                    minItems: 8
                   },
                   entities: {
                     type: "array",
